@@ -1,0 +1,149 @@
+syntax = "proto3";
+
+// NEEMA control-plane contract — the single source of truth shared by the
+// Rust agent (gRPC client) and the macOS master app (gRPC server).
+//
+// Architecture: one bidirectional stream per node (rpc Connect). Telemetry,
+// task logs and task status flow agent -> Mac; RunTask / CancelTask commands
+// flow Mac -> agent. A unary Register RPC is also provided for the enrollment
+// handshake. The data model is deliberately explicit so auto-placement and DAG
+// dependencies can drop in later without breaking the wire format.
+
+package neema.v1;
+
+// ---------------------------------------------------------------------------
+// Node registration
+// ---------------------------------------------------------------------------
+
+// Static description of a compute node, sent once at enrollment / (re)connect.
+message NodeInfo {
+  string node_id = 1;             // stable id assigned at enrollment
+  string hostname = 2;
+  string os = 3;                  // e.g. "Windows 11 Pro 23H2"
+  uint32 cpu_cores = 4;
+  uint64 total_memory_bytes = 5;
+  string agent_version = 6;
+}
+
+// Agent -> Mac: request to join the control plane. Gated by join_token.
+message RegisterRequest {
+  NodeInfo node = 1;
+  string join_token = 2;
+}
+
+// Mac -> Agent: outcome of a registration attempt.
+message RegisterResponse {
+  bool accepted = 1;
+  string reason = 2;              // human-readable rejection reason if !accepted
+  string assigned_node_id = 3;    // server-authoritative node id
+}
+
+// ---------------------------------------------------------------------------
+// Telemetry stream (agent -> Mac)
+// ---------------------------------------------------------------------------
+
+message Telemetry {
+  string node_id = 1;
+  double cpu_percent = 2;         // 0..100 aggregate CPU usage
+  uint64 total_memory_bytes = 3;
+  uint64 used_memory_bytes = 4;
+  uint64 disk_free_bytes = 5;
+  uint64 disk_total_bytes = 6;
+  int64 timestamp_unix_ms = 7;
+}
+
+// ---------------------------------------------------------------------------
+// RunTask command (Mac -> agent) + resource limits
+// ---------------------------------------------------------------------------
+
+// Enforced on Windows via Job Objects (memory cap + CPU rate). 0 = unlimited.
+message ResourceLimits {
+  uint64 memory_limit_bytes = 1;
+  uint32 cpu_percent = 2;         // 1..100, 0 = unlimited
+}
+
+message RunTask {
+  string task_id = 1;
+  string command = 2;             // executable to run
+  repeated string args = 3;
+  string working_dir = 4;
+  map<string, string> env = 5;
+  ResourceLimits limits = 6;
+}
+
+message CancelTask {
+  string task_id = 1;
+}
+
+// ---------------------------------------------------------------------------
+// TaskLog stream (agent -> Mac)
+// ---------------------------------------------------------------------------
+
+message TaskLog {
+  enum Stream {
+    STREAM_UNSPECIFIED = 0;
+    STDOUT = 1;
+    STDERR = 2;
+  }
+  string task_id = 1;
+  Stream stream = 2;
+  bytes data = 3;
+  int64 timestamp_unix_ms = 4;
+}
+
+// ---------------------------------------------------------------------------
+// TaskStatus (agent -> Mac)
+// ---------------------------------------------------------------------------
+
+message TaskStatus {
+  enum State {
+    STATE_UNSPECIFIED = 0;
+    PENDING = 1;
+    RUNNING = 2;
+    EXITED = 3;                   // finished, see exit_code
+    FAILED = 4;                   // failed to launch / internal error
+    KILLED = 5;                   // terminated (e.g. exceeded limits / cancelled)
+  }
+  string task_id = 1;
+  State state = 2;
+  int32 exit_code = 3;
+  string message = 4;
+}
+
+// ---------------------------------------------------------------------------
+// Bidirectional envelope
+// ---------------------------------------------------------------------------
+
+// Anything the agent can push up the single stream.
+message AgentMessage {
+  oneof payload {
+    RegisterRequest register = 1;
+    Telemetry telemetry = 2;
+    TaskLog task_log = 3;
+    TaskStatus task_status = 4;
+  }
+}
+
+// Anything the Mac can push down the single stream.
+message ServerMessage {
+  oneof payload {
+    RegisterResponse register_response = 1;
+    RunTask run_task = 2;
+    CancelTask cancel_task = 3;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Service
+// ---------------------------------------------------------------------------
+
+service NeemaControl {
+  // The single bidirectional stream per node. Agent dials home and keeps this
+  // open: it pushes AgentMessages, the Mac pushes ServerMessages. Named
+  // OpenStream (not Connect) to avoid colliding with the tonic client's
+  // built-in `connect` transport constructor.
+  rpc OpenStream(stream AgentMessage) returns (stream ServerMessage);
+
+  // Unary enrollment handshake (also usable standalone during SSH-adopt).
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+}

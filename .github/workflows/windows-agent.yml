@@ -1,0 +1,50 @@
+name: build-windows-agent
+
+# Builds the NEEMA Rust agent for Windows (x86_64-pc-windows-msvc) and publishes
+# neema-agent.exe as a downloadable artifact. Cross-compiling MSVC from macOS is
+# fiddly, so the real .exe is produced here; the Mac "Adopt device" flow scp's
+# this binary onto the target PC and installs it as a service.
+on:
+  push:
+    paths:
+      - "agent/**"
+      - "proto/**"
+      - ".github/workflows/windows-agent.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Install protoc
+        uses: arduino/setup-protoc@v3
+        with:
+          version: "27.x"
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            agent/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('agent/Cargo.toml') }}
+
+      - name: Build agent (release)
+        working-directory: agent
+        run: cargo build --release --bin neema-agent --target x86_64-pc-windows-msvc
+
+      - name: Upload neema-agent.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: neema-agent
+          path: agent/target/x86_64-pc-windows-msvc/release/neema-agent.exe
+          if-no-files-found: error

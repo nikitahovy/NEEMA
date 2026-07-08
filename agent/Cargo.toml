@@ -1,0 +1,37 @@
+[package]
+name = "neema-agent"
+version = "0.1.0"
+edition = "2021"
+description = "NEEMA agent — Rust gRPC client that runs on each compute node."
+
+[[bin]]
+name = "neema-agent"
+path = "src/main.rs"
+
+# Throwaway tonic server for local Phase-1 verification (telemetry received
+# server-side). Not shipped to nodes; used to prove the stream end to end.
+[[bin]]
+name = "neema-test-server"
+path = "src/bin/test_server.rs"
+
+[dependencies]
+tonic = "0.14"
+tonic-prost = "0.14"
+prost = "0.14"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "process", "io-util"] }
+tokio-stream = "0.1"
+async-stream = "0.3"
+futures = "0.3"
+sysinfo = "0.39"
+
+# Real Windows Service + Job Object integration — only for Windows targets.
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[build-dependencies]
+tonic-prost-build = "0.14"
