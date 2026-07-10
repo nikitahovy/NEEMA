@@ -8,10 +8,21 @@ reference identities**. Output: matched identity + confidence, or `unknown`.
 > opted in — doing so may be illegal (BIPA, GDPR, state biometric laws). See `PLAN.md`.
 
 ## Status
-Phases 0-6 implemented: scaffolding, detection+alignment, embedding, consent-gated gallery + index
-(FAISS default / pgvector), matching, serving (Typer CLI + FastAPI), and evaluation. The operating
-threshold (0.2781) is hardened on LFW at 0.1% FAR (TAR 98.0%, rank-1 97.7%) — see `eval_report.md`
-and `scripts/evaluate.py`. Hardening (Phase 7) comes later — see `PLAN.md`.
+**Phases 0-7 complete.** Scaffolding, detection+alignment, embedding, consent-gated gallery + index
+(FAISS default / pgvector), matching, serving (Typer CLI + FastAPI), evaluation, and hardening. The
+operating threshold (0.2781) is calibrated on LFW at 0.1% FAR (TAR 98.0%, rank-1 97.7%) — see
+`eval_report.md`.
+
+### Runtime guarantees (Phase 7)
+- **Consent expiry is enforced at query time** in the resolve path (`Matcher.identify`) across both
+  stores — an expired identity returns `unknown` and shows `expired` in `list`, even before any
+  sweep. `faceid reconcile` deactivates all expired identities in one audited pass.
+- **Right-to-be-forgotten** removes embeddings, index entries, and consent PII; the purge audit row
+  is id+action+timestamp only (no name, no biometric). Verified live against Supabase.
+- **Hash-only logging** is structural: `faceid/log.py`'s redaction filter blocks any ndarray/bytes
+  from reaching a log line.
+- **Rate limiting** is pluggable (`faceid/ratelimit.py`): in-memory dev default, Redis for prod,
+  keyed by principal (API key/operator) not just IP.
 
 ## CLI
 ```bash

@@ -83,7 +83,7 @@ class Matcher:
         return img, hashlib.sha256(buf.tobytes()).hexdigest()
 
     # ------------------------------------------------------------------ identify
-    def identify(self, image, k: int = 5, operator: str = "system") -> MatchResult:
+    def identify(self, image, k: int = 5, operator: str = "system", now=None) -> MatchResult:
         img, query_hash = self._read(image)
         faces = self.detector.detect(img)
 
@@ -94,9 +94,14 @@ class Matcher:
         crop = align_face(img, largest, self.settings.image_size)
         query = self.embedder.embed(crop)
 
-        # VersionMismatch propagates (real error): a cross-version score is meaningless.
-        hits = self.index.search(query, k=k, query_version=self.embedder.version())
-        candidates = [Candidate(identity_id=i, score=s) for i, s in hits]
+        # Query-time consent-expiry enforcement: an identity whose consent has lapsed as of `now`
+        # is dropped from the candidate set even if it still sits in the (possibly stale) index.
+        # This is the authoritative check — the gallery self-corrects without a reconcile pass.
+        active = self.store.active_identity_ids(now)
+
+        # Over-fetch so expired hits don't crowd out valid ones, then filter and trim to k.
+        raw = self.index.search(query, k=max(k * 2, k + 5), query_version=self.embedder.version())
+        candidates = [Candidate(identity_id=i, score=s) for i, s in raw if i in active][:k]
 
         threshold = self.settings.match_threshold
         if candidates and candidates[0].score >= threshold:

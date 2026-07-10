@@ -13,8 +13,6 @@ Guardrails: consent gate stays in the gallery layer; consent-refused and no-face
 from __future__ import annotations
 
 import tempfile
-import time
-from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -26,6 +24,7 @@ from faceid.config import get_settings
 from faceid.consent import Consent, ConsentError
 from faceid.gallery import EnrollmentError, Gallery
 from faceid.match import Matcher
+from faceid.ratelimit import get_rate_limiter
 from faceid.store import GalleryStore, get_store
 
 app = FastAPI(title="faceid", description="Consent-gated, closed-gallery face identification.")
@@ -41,22 +40,20 @@ def _utcnow() -> datetime:
 
 
 # --------------------------------------------------------------------------- rate limiting
-# Basic in-memory fixed-window limiter for the abuse-sensitive /match endpoint.
-# TODO(prod): replace with a shared store (Redis) so limits hold across workers/replicas,
-# and key on API principal, not just client IP.
-_RATE_MAX = 60          # requests
-_RATE_WINDOW = 60.0     # seconds
-_hits: dict[str, list[float]] = defaultdict(list)
+# Pluggable limiter (memory dev default / Redis prod), keyed by principal. See faceid/ratelimit.py.
+_limiter = get_rate_limiter(get_settings())
+
+
+def _principal(request: Request) -> str:
+    """Prefer an authenticated principal so a caller can't dodge limits by rotating IPs."""
+    return (request.headers.get("x-api-key")
+            or request.headers.get("authorization")
+            or (request.client.host if request.client else "unknown"))
 
 
 def _rate_limit(request: Request) -> None:
-    client = request.client.host if request.client else "unknown"
-    now = time.monotonic()
-    window = _hits[client]
-    window[:] = [t for t in window if now - t < _RATE_WINDOW]
-    if len(window) >= _RATE_MAX:
+    if not _limiter.allow(_principal(request)):
         raise HTTPException(status_code=429, detail="rate limit exceeded on /match; slow down")
-    window.append(now)
 
 
 # --------------------------------------------------------------------------- endpoints

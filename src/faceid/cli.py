@@ -115,6 +115,17 @@ def purge(
 
 
 @app.command()
+def reconcile() -> None:
+    """Deactivate every identity whose consent has expired (self-correct the gallery), with audit."""
+    gallery = Gallery(store=_store(), settings=get_settings())
+    ids = gallery.reconcile(now=_utcnow(), operator="cli")
+    if ids:
+        typer.echo(f"deactivated {len(ids)} expired identities: {ids}")
+    else:
+        typer.echo("no expired identities to deactivate")
+
+
+@app.command()
 def evaluate() -> None:
     """Sweep threshold, report TAR@FAR / rank-1 (Phase 6). See scripts/calibrate_threshold.py."""
     typer.echo("Use scripts/calibrate_threshold.py for calibration (Phase 4/6).", err=True)

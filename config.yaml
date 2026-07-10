@@ -7,6 +7,11 @@ store:
 index:
   backend: faiss                     # faiss (default, exact IndexFlatIP) | pgvector
 
+ratelimit:
+  backend: memory                    # memory (dev default) | redis (prod; needs REDIS_URL)
+  max: 60                            # requests per window, per principal
+  window_s: 60
+
 model:
   pack: buffalo_l                     # InsightFace model pack (bundles SCRFD detector + ArcFace)
   det_size: [640, 640]               # detector input size

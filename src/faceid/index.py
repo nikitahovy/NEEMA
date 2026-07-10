@@ -29,9 +29,9 @@ class FaissIndex:
         self._version: str | None = None
 
     @classmethod
-    def build_from_store(cls, store, dim: int | None = None) -> "FaissIndex":
-        """Load all enrolled embeddings from a store into a fresh index."""
-        rows = store.get_gallery()
+    def build_from_store(cls, store, dim: int | None = None, now=None) -> "FaissIndex":
+        """Load enrolled embeddings (active + consent-unexpired at `now`) into a fresh index."""
+        rows = store.get_gallery(now)
         if dim is None:
             dim = int(rows[0].vector.shape[0]) if rows else get_settings().embedding_dim
         idx = cls(dim)
@@ -117,13 +117,13 @@ class PgvectorIndex:
         return sum(1 for _ in self.store.get_gallery())
 
 
-def get_index(dim: int | None = None, store=None, settings: Settings | None = None):
+def get_index(dim: int | None = None, store=None, settings: Settings | None = None, now=None):
     """Factory. FAISS is the default; pgvector when configured (needs a store)."""
     settings = settings or get_settings()
     backend = settings.index_backend.lower()
     if backend == "faiss":
         if store is not None:
-            return FaissIndex.build_from_store(store, dim)
+            return FaissIndex.build_from_store(store, dim, now)
         return FaissIndex(dim or settings.embedding_dim)
     if backend == "pgvector":
         if store is None:

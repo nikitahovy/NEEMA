@@ -68,9 +68,11 @@ class Gallery:
         identity_id = self.store.enroll_identity(
             name, consent, np.vstack(vectors), version, source_hashes
         )
+        # Audit references the identity by id only (name lives in the identities table) — the
+        # audit log carries no PII or biometric.
         self.store.write_audit(
             action="enroll", operator=operator,
-            detail=f"identity={identity_id} name={name!r} images={len(image_paths)} version={version}",
+            detail=f"identity={identity_id} images={len(image_paths)} version={version}",
             matched_identity=identity_id,
         )
         return identity_id
@@ -90,14 +92,24 @@ class Gallery:
 
     # ------------------------------------------------------------------ purge
     def purge(self, identity_id: int, operator: str = "system") -> int:
-        """Remove all traces of an identity and write a durable purge audit row."""
+        """Remove ALL traces of an identity (embeddings, consent PII, index entries) and write a
+        durable, PII-free purge audit row (id + action + timestamp only)."""
         removed = self.store.purge_identity(identity_id)
-        # detail records the id as text so the audit survives the identity's deletion.
-        self.store.write_audit(
-            action="purge", operator=operator,
-            detail=f"identity={identity_id} embeddings_removed={removed}",
-        )
+        # detail is the id alone so the audit survives deletion — no PII, no biometric, no count-of-
+        # -faces that could aid re-identification.
+        self.store.write_audit(action="purge", operator=operator,
+                               detail=f"identity={identity_id}")
         return removed
+
+    # ------------------------------------------------------------------ reconcile (consent expiry)
+    def reconcile(self, now: datetime | None = None, operator: str = "system") -> list[int]:
+        """Deactivate every identity whose consent has expired, in one pass; audit each."""
+        now = now or _utcnow()
+        deactivated = self.store.deactivate_expired(now)
+        for identity_id in deactivated:
+            self.store.write_audit(action="deactivate", operator=operator,
+                                   detail=f"identity={identity_id} reason=consent_expired")
+        return deactivated
 
     # ------------------------------------------------------------------ list
     def list_identities(self, now: datetime | None = None) -> list[IdentityInfo]:

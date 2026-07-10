@@ -42,7 +42,9 @@ class GalleryStore(Protocol):
         self, name: str, consent: Consent, vectors: np.ndarray, version: str,
         source_hashes: list[str],
     ) -> int: ...
-    def get_gallery(self) -> list[EmbeddingRow]: ...
+    def get_gallery(self, now: datetime | None = None) -> list[EmbeddingRow]: ...
+    def active_identity_ids(self, now: datetime | None = None) -> set[int]: ...
+    def deactivate_expired(self, now: datetime | None = None) -> list[int]: ...
     def list_identities(self, now: datetime) -> list[IdentityInfo]: ...
     def purge_identity(self, identity_id: int) -> int: ...
     def write_audit(self, *, action: str, operator: str | None = None, detail: str | None = None,
@@ -53,6 +55,11 @@ class GalleryStore(Protocol):
 
 def _consent_status(consent: Consent, now: datetime) -> str:
     return "expired" if consent.is_expired(now) else "active"
+
+
+def _default_now(now: datetime | None) -> datetime:
+    from datetime import timezone
+    return now or datetime.now(tz=timezone.utc)
 
 
 # --------------------------------------------------------------------------------- in-memory
@@ -71,8 +78,27 @@ class InMemoryStore:
             self._embeddings.append(EmbeddingRow(identity_id, np.asarray(vec, np.float32), version))
         return identity_id
 
-    def get_gallery(self) -> list[EmbeddingRow]:
-        return list(self._embeddings)
+    def get_gallery(self, now=None) -> list[EmbeddingRow]:
+        # Only embeddings of identities that are active AND whose consent is unexpired at `now`.
+        active = self.active_identity_ids(now)
+        return [e for e in self._embeddings if e.identity_id in active]
+
+    def active_identity_ids(self, now=None) -> set[int]:
+        now = _default_now(now)
+        return {
+            iid for iid, rec in self._identities.items()
+            if rec["active"] and not rec["consent"].is_expired(now)
+        }
+
+    def deactivate_expired(self, now=None) -> list[int]:
+        now = _default_now(now)
+        expired = [
+            iid for iid, rec in self._identities.items()
+            if rec["active"] and rec["consent"].is_expired(now)
+        ]
+        for iid in expired:
+            self._identities[iid]["active"] = False
+        return expired
 
     def list_identities(self, now) -> list[IdentityInfo]:
         out = []
@@ -141,13 +167,18 @@ class PostgresStore:
             conn.commit()
         return identity_id
 
-    def get_gallery(self) -> list[EmbeddingRow]:
+    def get_gallery(self, now=None) -> list[EmbeddingRow]:
         from faceid.db import connect
 
+        now = _default_now(now)
         with connect() as conn, conn.cursor() as cur:
+            # active AND consent unexpired at `now` — expiry enforced at query time, not just enroll.
             cur.execute(
                 "select e.identity_id, e.vector, e.embedding_version from embeddings e "
-                "join identities i on i.id = e.identity_id where i.active"
+                "join identities i on i.id = e.identity_id "
+                "join consent c on c.id = i.consent_ref "
+                "where i.active and (c.expires_at is null or c.expires_at > %s)",
+                (now,),
             )
             rows = cur.fetchall()
         out = []
@@ -155,6 +186,33 @@ class PostgresStore:
             arr = np.array([float(x) for x in str(vec).strip("[]").split(",")], dtype=np.float32)
             out.append(EmbeddingRow(int(identity_id), arr, version))
         return out
+
+    def active_identity_ids(self, now=None) -> set[int]:
+        from faceid.db import connect
+
+        now = _default_now(now)
+        with connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "select i.id from identities i join consent c on c.id = i.consent_ref "
+                "where i.active and (c.expires_at is null or c.expires_at > %s)",
+                (now,),
+            )
+            return {int(r[0]) for r in cur.fetchall()}
+
+    def deactivate_expired(self, now=None) -> list[int]:
+        from faceid.db import connect
+
+        now = _default_now(now)
+        with connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "update identities i set active = false from consent c "
+                "where c.id = i.consent_ref and i.active "
+                "and c.expires_at is not null and c.expires_at <= %s returning i.id",
+                (now,),
+            )
+            ids = [int(r[0]) for r in cur.fetchall()]
+            conn.commit()
+        return ids
 
     def list_identities(self, now) -> list[IdentityInfo]:
         from faceid.db import connect

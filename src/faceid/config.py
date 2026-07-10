@@ -43,10 +43,14 @@ def _flatten_yaml() -> dict[str, Any]:
     nim = y.get("nim", {})
     store = y.get("store", {})
     index = y.get("index", {})
+    ratelimit = y.get("ratelimit", {})
     flat = {
         "detector_backend": y.get("detector_backend"),
         "store_backend": store.get("backend"),
         "index_backend": index.get("backend"),
+        "ratelimit_backend": ratelimit.get("backend"),
+        "ratelimit_max": ratelimit.get("max"),
+        "ratelimit_window_s": ratelimit.get("window_s"),
         "model_pack": model.get("pack"),
         "det_size": model.get("det_size"),
         "ctx_id": model.get("ctx_id"),
@@ -110,6 +114,12 @@ class Settings(BaseSettings):
     nvidia_nim_api_key: str | None = Field(default=None, alias="NVIDIA_NIM_API_KEY")
     nvidia_nim_endpoint: str | None = Field(default=None, alias="NVIDIA_NIM_ENDPOINT")
     nim_timeout_s: int = 30
+
+    # --- Rate limiting (/match) ---
+    ratelimit_backend: str = "memory"  # FACEID_RATELIMIT_BACKEND: memory | redis
+    ratelimit_max: int = 60
+    ratelimit_window_s: float = 60.0
+    redis_url: str | None = Field(default=None, alias="REDIS_URL")
 
     @classmethod
     def settings_customise_sources(
