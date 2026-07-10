@@ -10,10 +10,13 @@ pass through untouched.
 from __future__ import annotations
 
 import logging
+import re
 
 import numpy as np
 
 _REDACT = "[REDACTED:%s]"
+# Raw API keys look like "fkey_<token>" (see faceid.auth.KEY_PREFIX) — never let one reach a log.
+_KEY_RE = re.compile(r"fkey_[A-Za-z0-9_\-]+")
 
 
 def _scrub(value):
@@ -21,6 +24,8 @@ def _scrub(value):
         return _REDACT % "bytes"
     if isinstance(value, np.ndarray):
         return _REDACT % "ndarray"
+    if isinstance(value, str) and _KEY_RE.search(value):
+        return _KEY_RE.sub(_REDACT % "api_key", value)
     return value
 
 

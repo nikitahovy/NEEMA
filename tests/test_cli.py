@@ -6,6 +6,7 @@ import pytest
 from typer.testing import CliRunner
 
 from faceid import cli
+from faceid.auth import Authenticator, InMemoryCredentialStore
 from faceid.store import InMemoryStore
 
 runner = CliRunner()
@@ -13,9 +14,13 @@ runner = CliRunner()
 
 @pytest.fixture
 def store(monkeypatch):
-    """All CLI commands in a test share one in-memory store (so enroll->match sees state)."""
+    """All CLI commands in a test share one in-memory store, run as a real authenticated admin."""
     s = InMemoryStore()
     monkeypatch.setattr(cli, "_store", lambda: s)
+    creds = InMemoryCredentialStore()
+    _, raw = Authenticator(creds).issue("admin", "test-admin")
+    monkeypatch.setattr(cli, "_cred_store", lambda: creds)
+    monkeypatch.setenv("FACEID_API_KEY", raw)  # no bypass: commands authenticate this key
     return s
 
 

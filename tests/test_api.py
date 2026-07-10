@@ -4,14 +4,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 from faceid import api
+from faceid.auth import Authenticator, InMemoryCredentialStore
 from faceid.store import InMemoryStore
 
 
 @pytest.fixture
 def client():
     store = InMemoryStore()
+    creds = InMemoryCredentialStore()
+    _, raw = Authenticator(creds).issue("admin", "test-admin")  # real authenticated principal
     api.app.dependency_overrides[api.get_store_dep] = lambda: store
-    with TestClient(api.app) as c:
+    api.app.dependency_overrides[api.get_cred_store_dep] = lambda: creds
+    with TestClient(api.app, headers={"X-API-Key": raw}) as c:
         yield c
     api.app.dependency_overrides.clear()
 

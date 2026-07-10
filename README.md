@@ -8,10 +8,28 @@ reference identities**. Output: matched identity + confidence, or `unknown`.
 > opted in — doing so may be illegal (BIPA, GDPR, state biometric laws). See `PLAN.md`.
 
 ## Status
-**Phases 0-7 complete.** Scaffolding, detection+alignment, embedding, consent-gated gallery + index
-(FAISS default / pgvector), matching, serving (Typer CLI + FastAPI), evaluation, and hardening. The
-operating threshold (0.2781) is calibrated on LFW at 0.1% FAR (TAR 98.0%, rank-1 97.7%) — see
-`eval_report.md`.
+**Phases 0-8 complete.** Scaffolding, detection+alignment, embedding, consent-gated gallery + index
+(FAISS default / pgvector), matching, serving (Typer CLI + FastAPI), evaluation, hardening, and
+**authentication + RBAC**. The operating threshold (0.2781) is calibrated on LFW at 0.1% FAR
+(TAR 98.0%, rank-1 97.7%) — see `eval_report.md`.
+
+### Auth & roles (Phase 8)
+Every API endpoint and CLI command runs as an authenticated principal (API key, stored **hashed**;
+401 on missing/invalid, 403 on forbidden). Authorization is one policy point (`authz.require`).
+
+| Role | ENROLL | MATCH | LIST | PURGE | RECONCILE | MANAGE_CREDENTIALS |
+|---|---|---|---|---|---|---|
+| **admin** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **operator** | ✓ | ✓ | ✓ | · | ✓ | · |
+| **viewer** | · | ✓ | ✓ | · | · | · |
+
+Bootstrap the first admin (works only when none exists; key shown once):
+```bash
+uv run faceid auth bootstrap-admin          # prints the raw key ONCE — store it
+export FACEID_API_KEY=fkey_...              # CLI runs as this operator
+uv run faceid auth issue --role operator --label alice   # admin issues more (raw key once)
+# API: send  -H "X-API-Key: fkey_..."  (or  Authorization: Bearer fkey_...)
+```
 
 ### Runtime guarantees (Phase 7)
 - **Consent expiry is enforced at query time** in the resolve path (`Matcher.identify`) across both
