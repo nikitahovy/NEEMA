@@ -1,0 +1,51 @@
+[project]
+name = "faceid"
+version = "0.1.0"
+description = "Consent-gated, closed-gallery face identification pipeline"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "insightface>=0.7.3",
+    "onnxruntime>=1.17",
+    "numpy>=1.26,<2.0",
+    "opencv-python-headless>=4.9",
+    "pillow>=10.0",
+    "pydantic>=2.6",
+    "pydantic-settings>=2.2",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+    "httpx>=0.27",
+    "python-dotenv>=1.0",
+    "psycopg[binary]>=3.1",
+    "faiss-cpu>=1.14.3",
+    "scikit-learn>=1.9.0",
+    "fastapi>=0.139.0",
+    "uvicorn[standard]>=0.51.0",
+    "python-multipart>=0.0.32",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-mock>=3.12",
+]
+
+[project.scripts]
+faceid = "faceid.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/faceid"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+filterwarnings = [
+    # InsightFace internals call scikit-image's deprecated `estimate`; not ours to fix.
+    "ignore:.*estimate.*is deprecated.*:FutureWarning",
+    # Starlette TestClient's httpx deprecation notice; framework-internal.
+    "ignore:.*httpx.*starlette.testclient.*deprecated.*",
+]

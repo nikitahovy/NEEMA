@@ -1,0 +1,31 @@
+# Non-secret defaults. Secrets live in .env. Env vars override these.
+detector_backend: insightface        # insightface | nim
+
+store:
+  backend: postgres                  # postgres (Supabase) | memory (ephemeral / tests)
+
+index:
+  backend: faiss                     # faiss (default, exact IndexFlatIP) | pgvector
+
+model:
+  pack: buffalo_l                     # InsightFace model pack (bundles SCRFD detector + ArcFace)
+  det_size: [640, 640]               # detector input size
+  ctx_id: -1                         # -1 = CPU (no CUDA on this host)
+  # Embedding (identity) model. buffalo_l bundles ArcFace w600k_r50 (512-d), NOT r100.
+  # This is a VERSIONED value: changing it invalidates the gallery (re-enroll required).
+  recognition: w600k_r50
+  embedding_dim: 512
+
+alignment:
+  image_size: 112                    # canonical aligned crop (ArcFace expects 112x112)
+
+# Matching threshold — a POLICY dial. Calibrated on LFW (test pairs) via
+# scripts/calibrate_threshold.py: TAR=95.9% at FAR<0.2% (0 false accepts / 497 impostors).
+# Re-calibrate per deployment against a real FAR target and larger impostor set.
+match:
+  threshold: 0.2348
+  top_k: 5
+
+nim:
+  # Endpoint + key come from env (NVIDIA_NIM_ENDPOINT / NVIDIA_NIM_API_KEY).
+  timeout_s: 30

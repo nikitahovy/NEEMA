@@ -1,0 +1,17 @@
+# Secrets
+.env
+
+# Consented reference biometrics / derived index — never commit
+data/enrolled/
+data/models/
+data/index/
+*.onnx
+*.faiss
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+uv.lock
