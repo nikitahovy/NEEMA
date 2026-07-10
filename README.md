@@ -8,9 +8,10 @@ reference identities**. Output: matched identity + confidence, or `unknown`.
 > opted in — doing so may be illegal (BIPA, GDPR, state biometric laws). See `PLAN.md`.
 
 ## Status
-Phases 0-5 implemented: scaffolding, detection+alignment, embedding, consent-gated gallery + index
-(FAISS default / pgvector), matching with a threshold calibrated on LFW (TAR 95.9% @ FAR<0.2%), and
-serving (Typer CLI + FastAPI). Hardening (Phase 7) comes later — see `PLAN.md`.
+Phases 0-6 implemented: scaffolding, detection+alignment, embedding, consent-gated gallery + index
+(FAISS default / pgvector), matching, serving (Typer CLI + FastAPI), and evaluation. The operating
+threshold (0.2781) is hardened on LFW at 0.1% FAR (TAR 98.0%, rank-1 97.7%) — see `eval_report.md`
+and `scripts/evaluate.py`. Hardening (Phase 7) comes later — see `PLAN.md`.
 
 ## CLI
 ```bash

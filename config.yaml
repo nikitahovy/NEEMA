@@ -19,11 +19,11 @@ model:
 alignment:
   image_size: 112                    # canonical aligned crop (ArcFace expects 112x112)
 
-# Matching threshold — a POLICY dial. Calibrated on LFW (test pairs) via
-# scripts/calibrate_threshold.py: TAR=95.9% at FAR<0.2% (0 false accepts / 497 impostors).
-# Re-calibrate per deployment against a real FAR target and larger impostor set.
+# Matching threshold — a POLICY dial. Hardened in Phase 6 via scripts/evaluate.py on LFW
+# (158 identities, 2M impostor pairs): operating point at 0.1% FAR -> TAR 98.0%. See eval_report.md.
+# Re-calibrate per deployment against your own FAR target and population.
 match:
-  threshold: 0.2348
+  threshold: 0.2781
   top_k: 5
 
 nim:
